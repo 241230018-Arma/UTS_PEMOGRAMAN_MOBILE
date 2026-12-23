@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'models/app_data.dart';
+import 'services/database_helper.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/rewards_screen.dart';
@@ -7,12 +10,33 @@ import 'screens/history_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/jemput_screen.dart';
 
-void main() {
-  runApp(const RecycleApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Cek sesi login yang tersimpan di SharedPreferences
+  final prefs = await SharedPreferences.getInstance();
+  final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+  final savedEmail = prefs.getString('logged_in_email');
+
+  bool autoLogin = false;
+
+  if (isLoggedIn && savedEmail != null && savedEmail.isNotEmpty) {
+    final user = await DatabaseHelper.instance.getUserByEmail(savedEmail);
+    if (user != null) {
+      AppData.userName = user['name'] as String;
+      AppData.userEmail = user['email'] as String;
+      AppData.totalPoints = user['total_points'] as int;
+      AppData.totalKg = (user['total_kg'] as num).toDouble();
+      autoLogin = true;
+    }
+  }
+
+  runApp(RecycleApp(isLoggedIn: autoLogin));
 }
 
 class RecycleApp extends StatelessWidget {
-  const RecycleApp({super.key});
+  final bool isLoggedIn;
+  const RecycleApp({super.key, required this.isLoggedIn});
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +48,7 @@ class RecycleApp extends StatelessWidget {
         useMaterial3: true,
         textTheme: GoogleFonts.poppinsTextTheme(),
       ),
-      initialRoute: '/login',
+      initialRoute: isLoggedIn ? '/home' : '/login',
       routes: {
         '/login': (context) => const LoginScreen(),
         '/home': (context) => const MainScreen(),

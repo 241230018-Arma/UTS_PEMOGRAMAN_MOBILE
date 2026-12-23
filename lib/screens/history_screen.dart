@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/app_data.dart';
+import '../services/database_helper.dart';
 import 'kurir_chat_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -13,11 +14,16 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  List<Map<String, dynamic>> _ongoingPickups = [];
+  List<Map<String, dynamic>> _completedPickups = [];
+  List<Map<String, dynamic>> _redemptions = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _loadHistory();
   }
 
   @override
@@ -26,11 +32,81 @@ class _HistoryScreenState extends State<HistoryScreen>
     super.dispose();
   }
 
-  // Refresh state saat screen muncul kembali
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    setState(() {});
+  // READ: Ambil semua data riwayat dari SQLite
+  Future<void> _loadHistory() async {
+    setState(() => _isLoading = true);
+
+    final pickups =
+        await DatabaseHelper.instance.getPickups(AppData.userEmail);
+    final redemptions =
+        await DatabaseHelper.instance.getRedemptions(AppData.userEmail);
+
+    if (!mounted) return;
+
+    setState(() {
+      _ongoingPickups = pickups
+          .where((p) => p['status'] != 'Selesai')
+          .toList();
+      _completedPickups = pickups
+          .where((p) => p['status'] == 'Selesai')
+          .toList();
+      _redemptions = redemptions;
+      AppData.hasOngoingPickup = _ongoingPickups.isNotEmpty;
+      _isLoading = false;
+    });
+  }
+
+  // UPDATE: Ubah status penjemputan menjadi 'Selesai'
+  Future<void> _markAsCompleted(int id) async {
+    await DatabaseHelper.instance.updatePickupStatus(id, 'Selesai');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Penjemputan ditandai selesai!'),
+        backgroundColor: Color(0xFF4CAF50),
+      ),
+    );
+    _loadHistory();
+  }
+
+  // DELETE: Hapus/batalkan jadwal penjemputan
+  Future<void> _confirmDeletePickup(int id) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Hapus Riwayat?',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: Text(
+          'Data penjemputan ini akan dihapus permanen dari riwayat.',
+          style: GoogleFonts.poppins(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await DatabaseHelper.instance.deletePickup(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Data penjemputan berhasil dihapus.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      _loadHistory();
+    }
   }
 
   @override
@@ -51,21 +127,22 @@ class _HistoryScreenState extends State<HistoryScreen>
           indicatorColor: const Color(0xFF4CAF50),
           labelStyle:
               GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
-          tabs: const [
-            Tab(text: 'Sedang Berlangsung'),
-            Tab(text: 'Selesai'),
+          tabs: [
+            Tab(text: 'Sedang Berlangsung (${_ongoingPickups.length})'),
+            Tab(text: 'Selesai (${_completedPickups.length + _redemptions.length})'),
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [_buildOngoingTab(), _buildCompletedTab()],
-      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              controller: _tabController,
+              children: [_buildOngoingTab(), _buildCompletedTab()],
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           Navigator.pushNamed(context, '/jemput').then((_) {
-            // Refresh setelah kembali dari jemput screen
-            setState(() {});
+            _loadHistory();
           });
         },
         backgroundColor: const Color(0xFF4CAF50),
@@ -79,8 +156,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 
   Widget _buildOngoingTab() {
-    // Cek dari AppData apakah ada penjemputan aktif
-    if (!AppData.hasOngoingPickup) {
+    if (_ongoingPickups.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -106,7 +182,7 @@ class _HistoryScreenState extends State<HistoryScreen>
               ElevatedButton(
                 onPressed: () {
                   Navigator.pushNamed(context, '/jemput').then((_) {
-                    setState(() {});
+                    _loadHistory();
                   });
                 },
                 style: ElevatedButton.styleFrom(
@@ -125,18 +201,23 @@ class _HistoryScreenState extends State<HistoryScreen>
       );
     }
 
-    // Tampilkan card kurir aktif
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        GestureDetector(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const KurirChatScreen()),
-            );
-          },
-          child: Container(
+    return RefreshIndicator(
+      onRefresh: _loadHistory,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: _ongoingPickups.length,
+        itemBuilder: (context, index) {
+          final item = _ongoingPickups[index];
+          final id = item['id'] as int;
+          final material = item['material_type'] as String;
+          final weight = (item['weight_kg'] as num).toDouble();
+          final points = item['points_earned'] as int;
+          final address = item['address'] as String;
+          final schedule = item['schedule_date'] as String;
+          final status = item['status'] as String;
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -155,20 +236,22 @@ class _HistoryScreenState extends State<HistoryScreen>
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        'KURIR MENUJU RUMAH',
+                        status.toUpperCase(),
                         style: GoogleFonts.poppins(
-                            fontSize: 10,
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold),
+                          fontSize: 10,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     const Spacer(),
                     Text(
-                      '+11.700 Poin',
+                      '+$points Poin',
                       style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF4CAF50)),
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF4CAF50),
+                      ),
                     ),
                   ],
                 ),
@@ -199,12 +282,13 @@ class _HistoryScreenState extends State<HistoryScreen>
                               );
                             },
                             child: Text(
-                              'LACAK REALTIME',
+                              'CHAT & LACAK KURIR',
                               style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  color: const Color(0xFF4CAF50),
-                                  fontWeight: FontWeight.w600,
-                                  decoration: TextDecoration.underline),
+                                fontSize: 10,
+                                color: const Color(0xFF4CAF50),
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
                         ],
@@ -214,79 +298,111 @@ class _HistoryScreenState extends State<HistoryScreen>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Pengangkut Bahan Daur Ulang',
-                  style:
-                      GoogleFonts.poppins(fontSize: 11, color: Colors.grey[600]),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Rincian Material:',
+                  'Material: $material (${weight.toStringAsFixed(1)} Kg)',
                   style: GoogleFonts.poppins(
-                      fontSize: 11, fontWeight: FontWeight.w600),
+                      fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '• Minyak Jelantah (UCO) (1 Kg)',
+                  'Jadwal: $schedule',
                   style:
                       GoogleFonts.poppins(fontSize: 11, color: Colors.grey[700]),
                 ),
+                const SizedBox(height: 4),
                 Text(
-                  '• Botol & Wadah Plastik (1 Kg)',
-                  style:
-                      GoogleFonts.poppins(fontSize: 11, color: Colors.grey[700]),
-                ),
-                Text(
-                  '• Kardus & HVS (1 Kg)',
-                  style:
-                      GoogleFonts.poppins(fontSize: 11, color: Colors.grey[700]),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Jadwal Jemput: Hari Ini, 08:00-12:00',
+                  'Alamat: $address',
                   style:
                       GoogleFonts.poppins(fontSize: 11, color: Colors.grey[600]),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _confirmDeletePickup(id),
+                        icon: const Icon(Icons.delete_outline,
+                            size: 16, color: Colors.red),
+                        label: Text(
+                          'Hapus',
+                          style: GoogleFonts.poppins(
+                              fontSize: 12, color: Colors.red),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.red),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _markAsCompleted(id),
+                        icon: const Icon(Icons.check,
+                            size: 16, color: Colors.white),
+                        label: Text(
+                          'Selesaikan',
+                          style: GoogleFonts.poppins(
+                              fontSize: 12, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4CAF50),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ),
-        ),
-      ],
+          );
+        },
+      ),
     );
   }
 
   Widget _buildCompletedTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildHistoryItem(
-          date: '29 Juni 2026',
-          title: 'SUKSES MASUK PRODUKSI',
-          amount: '+11.700 Poin',
-          icon: Icons.check_circle,
-          iconColor: const Color(0xFF4CAF50),
+    final hasAny = _completedPickups.isNotEmpty || _redemptions.isNotEmpty;
+
+    if (!hasAny) {
+      return Center(
+        child: Text(
+          'Belum ada riwayat transaksi selesai.',
+          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600]),
         ),
-        _buildHistoryItem(
-          date: '08 Nov 2026',
-          title: 'Setor Minyak Jelantah',
-          amount: '+5.200 Poin',
-          icon: Icons.local_gas_station,
-          iconColor: const Color(0xFFFFA726),
-        ),
-        _buildHistoryItem(
-          date: '05 Nov 2026',
-          title: 'Setor Botol Plastik',
-          amount: '+3.500 Poin',
-          icon: Icons.local_drink,
-          iconColor: const Color(0xFF42A5F5),
-        ),
-        _buildHistoryItem(
-          date: '01 Nov 2026',
-          title: 'Tukar Voucher',
-          amount: '-10.000 Poin',
-          icon: Icons.confirmation_number,
-          iconColor: Colors.purple,
-        ),
-      ],
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadHistory,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ..._completedPickups.map((item) {
+            final id = item['id'] as int;
+            return _buildHistoryItem(
+              date: item['schedule_date'] as String,
+              title: 'Setor: ${item['material_type']}',
+              amount: '+${item['points_earned']} Poin',
+              icon: Icons.check_circle,
+              iconColor: const Color(0xFF4CAF50),
+              onDelete: () => _confirmDeletePickup(id),
+            );
+          }),
+          ..._redemptions.map((item) {
+            return _buildHistoryItem(
+              date: item['date'] as String,
+              title: 'Tukar: ${item['product_name']}',
+              amount: '-${item['points_used']} Poin',
+              icon: Icons.confirmation_number,
+              iconColor: Colors.purple,
+            );
+          }),
+        ],
+      ),
     );
   }
 
@@ -296,6 +412,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     required String amount,
     required IconData icon,
     required Color iconColor,
+    VoidCallback? onDelete,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -334,15 +451,29 @@ class _HistoryScreenState extends State<HistoryScreen>
               ],
             ),
           ),
-          Text(
-            amount,
-            style: GoogleFonts.poppins(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: amount.startsWith('+')
-                  ? const Color(0xFF4CAF50)
-                  : Colors.red,
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                amount,
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: amount.startsWith('+')
+                      ? const Color(0xFF4CAF50)
+                      : Colors.red,
+                ),
+              ),
+              if (onDelete != null)
+                GestureDetector(
+                  onTap: onDelete,
+                  child: const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Icon(Icons.delete_outline,
+                        size: 16, color: Colors.grey),
+                  ),
+                ),
+            ],
           ),
         ],
       ),

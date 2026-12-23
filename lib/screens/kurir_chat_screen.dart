@@ -21,6 +21,7 @@ class _KurirChatScreenState extends State<KurirChatScreen> {
     });
     _messageController.clear();
     Future.delayed(const Duration(seconds: 1), () {
+      if (!mounted) return;
       setState(() {
         _messages.add({'sender': 'kurir', 'text': 'Baik, saya akan segera sampai.', 'time': '14:${33 + _messages.length}'});
       });

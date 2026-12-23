@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/app_data.dart';
+import '../services/database_helper.dart';
 import '../widgets/shared_widgets.dart';
 import 'voucher_detail_screen.dart';
 import 'topup_confirm_screen.dart';
@@ -15,9 +16,32 @@ class RewardsScreen extends StatefulWidget {
 class _RewardsScreenState extends State<RewardsScreen> {
   String _selectedTab = 'Katalog Recycle';
   String _selectedCategory = 'Semua Produk';
+  List<Map<String, dynamic>> _redemptions = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRedemptions();
+  }
+
+  Future<void> _loadRedemptions() async {
+    final data =
+        await DatabaseHelper.instance.getRedemptions(AppData.userEmail);
+    if (!mounted) return;
+    setState(() {
+      _redemptions = data;
+    });
+  }
+
+  Future<void> _openRedeemPage(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    await _loadRedemptions();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final voucherTabTitle = 'Voucher & Pesananku (${_redemptions.length})';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
@@ -27,7 +51,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
           children: [
             const Icon(Icons.shopping_bag_outlined, color: Color(0xFF4CAF50)),
             const SizedBox(width: 8),
-            Text('EcoShop: Pasar Produk Hijau', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('EcoShop: Pasar Produk Hijau',
+                style: GoogleFonts.poppins(
+                    fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
       ),
@@ -39,32 +65,56 @@ class _RewardsScreenState extends State<RewardsScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Container(
-              decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12)),
               child: Row(
                 children: [
                   Expanded(
                     child: GestureDetector(
-                      onTap: () => setState(() => _selectedTab = 'Katalog Recycle'),
+                      onTap: () =>
+                          setState(() => _selectedTab = 'Katalog Recycle'),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
-                          color: _selectedTab == 'Katalog Recycle' ? Colors.white : Colors.transparent,
+                          color: _selectedTab == 'Katalog Recycle'
+                              ? Colors.white
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text('Katalog Recycle', textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: _selectedTab == 'Katalog Recycle' ? Colors.black87 : Colors.grey[600])),
+                        child: Text('Katalog Recycle',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _selectedTab == 'Katalog Recycle'
+                                    ? Colors.black87
+                                    : Colors.grey[600])),
                       ),
                     ),
                   ),
                   Expanded(
                     child: GestureDetector(
-                      onTap: () => setState(() => _selectedTab = 'Voucher & Pesananku (1)'),
+                      onTap: () {
+                        setState(() => _selectedTab = 'Voucher');
+                        _loadRedemptions();
+                      },
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
-                          color: _selectedTab == 'Voucher & Pesananku (1)' ? Colors.white : Colors.transparent,
+                          color: _selectedTab == 'Voucher'
+                              ? Colors.white
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text('Voucher & Pesananku (1)', textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: _selectedTab == 'Voucher & Pesananku (1)' ? Colors.black87 : Colors.grey[600])),
+                        child: Text(voucherTabTitle,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _selectedTab == 'Voucher'
+                                    ? Colors.black87
+                                    : Colors.grey[600])),
                       ),
                     ),
                   ),
@@ -78,25 +128,44 @@ class _RewardsScreenState extends State<RewardsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
-                children: ['Semua Produk', 'Daur Ulang Plastik', 'Kertas Daur Ulang', 'Olahan Minyak Jelantah', 'Voucher'].map((c) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () => setState(() => _selectedCategory = c),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _selectedCategory == c ? const Color(0xFF4CAF50) : Colors.grey[200],
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(c, style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: _selectedCategory == c ? Colors.white : Colors.black87)),
-                    ),
-                  ),
-                )).toList(),
+                children: [
+                  'Semua Produk',
+                  'Daur Ulang Plastik',
+                  'Kertas Daur Ulang',
+                  'Olahan Minyak Jelantah',
+                  'Voucher'
+                ]
+                    .map((c) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _selectedCategory = c),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _selectedCategory == c
+                                    ? const Color(0xFF4CAF50)
+                                    : Colors.grey[200],
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(c,
+                                  style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: _selectedCategory == c
+                                          ? Colors.white
+                                          : Colors.black87)),
+                            ),
+                          ),
+                        ))
+                    .toList(),
               ),
             ),
           const SizedBox(height: 16),
           Expanded(
-            child: _selectedTab == 'Katalog Recycle' ? _buildProductList() : _buildVoucherList(),
+            child: _selectedTab == 'Katalog Recycle'
+                ? _buildProductList()
+                : _buildVoucherList(),
           ),
         ],
       ),
@@ -109,23 +178,30 @@ class _RewardsScreenState extends State<RewardsScreen> {
       itemCount: AppProducts.allProducts.length,
       itemBuilder: (context, index) {
         final product = AppProducts.allProducts[index];
-        if (_selectedCategory != 'Semua Produk' && product.category != _selectedCategory) return const SizedBox.shrink();
+        if (_selectedCategory != 'Semua Produk' &&
+            product.category != _selectedCategory) {
+          return const SizedBox.shrink();
+        }
+        final targetPage =
+            (product.category == 'Voucher' && product.name.contains('DANA'))
+                ? const TopupConfirmScreen()
+                : VoucherDetailScreen(product: product);
+
         return GestureDetector(
-          onTap: () {
-            if (product.category == 'Voucher' && product.name.contains('DANA')) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const TopupConfirmScreen()));
-            } else {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => VoucherDetailScreen(product: product)));
-            }
-          },
+          onTap: () => _openRedeemPage(targetPage),
           child: Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(
+                color: Colors.white, borderRadius: BorderRadius.circular(16)),
             child: Row(
               children: [
                 Container(
-                  width: 80, height: 80, decoration: BoxDecoration(color: product.tagColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                      color: product.tagColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12)),
                   child: Icon(product.icon, color: product.tagColor, size: 40),
                 ),
                 const SizedBox(width: 12),
@@ -133,32 +209,49 @@ class _RewardsScreenState extends State<RewardsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(product.tag, style: GoogleFonts.poppins(fontSize: 9, color: product.tagColor, fontWeight: FontWeight.w600)),
+                      Text(product.tag,
+                          style: GoogleFonts.poppins(
+                              fontSize: 9,
+                              color: product.tagColor,
+                              fontWeight: FontWeight.w600)),
                       const SizedBox(height: 4),
-                      Text(product.name, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.bold)),
+                      Text(product.name,
+                          style: GoogleFonts.poppins(
+                              fontSize: 13, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
-                      Text(product.description, style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey[600])),
+                      Text(product.description,
+                          style: GoogleFonts.poppins(
+                              fontSize: 10, color: Colors.grey[600])),
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          Text('${product.points.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')} Poin', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.bold, color: const Color(0xFF4CAF50))),
+                          Text(
+                              '${product.points.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')} Poin',
+                              style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: const Color(0xFF4CAF50))),
                           const SizedBox(width: 8),
-                          Text('atau Rp ${product.price.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')}', style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey[600])),
+                          Text(
+                              'atau Rp ${product.price.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')}',
+                              style: GoogleFonts.poppins(
+                                  fontSize: 10, color: Colors.grey[600])),
                         ],
                       ),
                     ],
                   ),
                 ),
                 ElevatedButton(
-                  onPressed: () {
-                    if (product.category == 'Voucher' && product.name.contains('DANA')) {
-                      Navigator.push(context, MaterialPageRoute(builder: (_) => const TopupConfirmScreen()));
-                    } else {
-                      Navigator.push(context, MaterialPageRoute(builder: (_) => VoucherDetailScreen(product: product)));
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4CAF50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                  child: Text('Tukar', style: GoogleFonts.poppins(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
+                  onPressed: () => _openRedeemPage(targetPage),
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4CAF50),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8))),
+                  child: Text('Tukar',
+                      style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600)),
                 ),
               ],
             ),
@@ -169,50 +262,59 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Widget _buildVoucherList() {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Robries Coaster Estetik', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Text('Untuk ekspor biodiesel', style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[600])),
-                  ],
-                ),
-              ),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)), child: Text('Gunakan', style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey))),
-            ],
-          ),
+    if (_redemptions.isEmpty) {
+      return Center(
+        child: Text(
+          'Belum ada voucher atau pesanan.',
+          style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey[600]),
         ),
-        Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Top Up Dana', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Text('19 Juli 2026, 19:30 WIB', style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[600])),
-                  ],
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadRedemptions,
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _redemptions.length,
+        itemBuilder: (context, index) {
+          final item = _redemptions[index];
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+                color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item['product_name'] as String,
+                          style: GoogleFonts.poppins(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text('${item['date']} • -${item['points_used']} Poin',
+                          style: GoogleFonts.poppins(
+                              fontSize: 11, color: Colors.grey[600])),
+                    ],
+                  ),
                 ),
-              ),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)), child: Text('Berhasil', style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.green))),
-            ],
-          ),
-        ),
-      ],
+                Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8)),
+                    child: Text(item['status'] as String,
+                        style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.green))),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

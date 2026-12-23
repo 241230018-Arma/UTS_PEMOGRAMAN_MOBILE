@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_data.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -65,8 +66,11 @@ class ProfileScreen extends StatelessWidget {
                 leading: const Icon(Icons.logout, color: Colors.red),
                 title: Text('Log Out', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.red)),
                 trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                onTap: () {
-                  Navigator.pushReplacementNamed(context, '/login');
+                onTap: () async {
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.clear();
+                  if (!context.mounted) return;
+                  Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
                 },
               ),
             ),
